@@ -1,0 +1,237 @@
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local RS = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local Debris = game:GetService("Debris")
+
+local repo = "https://githubusercontent.com"
+local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
+
+local Window = Library:CreateWindow({
+    Title = "9rr Kick, Break & Def | Delta Mobile Fix",
+    Center = true,
+    AutoShow = true,
+    TabPadding = 8
+})
+
+local Tabs = {
+    Target = Window:AddTab("Loops"),
+    Defense = Window:AddTab("Protections"),
+    Server = Window:AddTab("Servers")
+}
+
+local SelectedPlayer = nil
+local function getPlayerList()
+    local list = {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then 
+            table.insert(list, plr.DisplayName .. " (@" .. plr.Name .. ")") 
+        end
+    end
+    table.sort(list)
+    return list
+end
+
+local TgtL = Tabs.Target:AddLeftGroupbox("Target Selector")
+local targetDropdown = TgtL:AddDropdown("PlayerDropdown", {Text = "Select A Target", Values = getPlayerList(), Default = ""})
+
+targetDropdown:OnChanged(function(v)
+    if v and v ~= "" then
+        local username = v:match("@([%w_]+)") or v
+        SelectedPlayer = Players:FindFirstChild(username)
+    end
+end)
+
+TgtL:AddButton({Text = "Refresh Target List", Func = function() 
+    targetDropdown:SetValues(getPlayerList()) 
+end})
+
+Players.PlayerAdded:Connect(function() targetDropdown:SetValues(getPlayerList()) end)
+Players.PlayerRemoving:Connect(function() targetDropdown:SetValues(getPlayerList()) end)
+
+local TgtR = Tabs.Target:AddRightGroupbox("Target Kick Methods")
+local loopKillActive = false
+
+TgtR:AddToggle("LoopKill", {Text = "Loop Kill/Kick Target", Default = false, Callback = function(v)
+    loopKillActive = v
+    if v then
+        task.spawn(function()
+            while loopKillActive do
+                pcall(function()
+                    if SelectedPlayer and SelectedPlayer.Character then
+                        local tRoot = SelectedPlayer.Character:FindFirstChild("HumanoidRootPart")
+                        if tRoot then
+                            RS.GrabEvents.SetNetworkOwner:FireServer(tRoot, tRoot.CFrame)
+                            task.wait(0.01)
+                            RS.GrabEvents.DestroyGrabLine:FireServer(tRoot)
+                            tRoot.CFrame = CFrame.new(tRoot.Position.X, -9999, tRoot.Position.Z)
+                        end
+                    end
+                end)
+                task.wait(0.1)
+            end
+        end)
+    end
+end})
+
+local oatsKickActive = false
+TgtR:AddToggle("OatsKick", {Text = "Oats Kick Target", Default = false, Callback = function(Value)
+    oatsKickActive = Value
+    if Value then
+        task.spawn(function()
+            while oatsKickActive do
+                pcall(function()
+                    if SelectedPlayer and SelectedPlayer.Character and LocalPlayer.Character then
+                        local tHRP = SelectedPlayer.Character:FindFirstChild("HumanoidRootPart")
+                        local myHRP = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                        if tHRP and myHRP then
+                            RS.GrabEvents.SetNetworkOwner:FireServer(tHRP, tHRP.CFrame)
+                            RS.GrabEvents.DestroyGrabLine:FireServer(tHRP)
+                            tHRP.CFrame = myHRP.CFrame * CFrame.new(0, 50000, 0)
+                            tHRP.AssemblyLinearVelocity = Vector3.new(0, 1e7, 0)
+                        end
+                    end
+                end)
+                task.wait(0.05)
+            end
+        end)
+    end
+end})
+
+local ownershipKickActive = false
+TgtR:AddToggle("OwnershipKick", {Text = "Ownership Kick Target", Default = false, Callback = function(v)
+    ownershipKickActive = v
+    if v then
+        task.spawn(function()
+            while ownershipKickActive do
+                pcall(function()
+                    if SelectedPlayer and SelectedPlayer.Character then
+                        local tRoot = SelectedPlayer.Character:FindFirstChild("HumanoidRootPart")
+                        if tRoot then
+                            RS.GrabEvents.SetNetworkOwner:FireServer(tRoot, CFrame.new(0, 5000, 0))
+                            RS.GrabEvents.DestroyGrabLine:FireServer(tRoot)
+                        end
+                    end
+                end)
+                task.wait(0.05)
+            end
+        end)
+    end
+end})
+
+local grabKickActive = false
+TgtR:AddToggle("GrabKick", {Text = "Grab Kick Target", Default = false, Callback = function(v)
+    grabKickActive = v
+    if v then
+        task.spawn(function()
+            while grabKickActive do
+                pcall(function()
+                    if SelectedPlayer and SelectedPlayer.Character and LocalPlayer.Character then
+                        local tRoot = SelectedPlayer.Character:FindFirstChild("HumanoidRootPart")
+                        local myHRP = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                        if tRoot and myHRP then
+                            RS.GrabEvents.CreateGrabLine:FireServer(tRoot, myHRP.CFrame)
+                            task.wait(0.01)
+                            RS.GrabEvents.SetNetworkOwner:FireServer(tRoot, tRoot.CFrame)
+                            task.wait(0.01)
+                            RS.GrabEvents.DestroyGrabLine:FireServer(tRoot)
+                            tRoot.CFrame = CFrame.new(tRoot.Position.X, -9999, tRoot.Position.Z)
+                            tRoot.AssemblyLinearVelocity = Vector3.new(0, -1e7, 0)
+                        end
+                    end
+                end)
+                task.wait(0.1)
+            end
+        end)
+    end
+end})
+
+local DefR = Tabs.Defense:AddRightGroupbox("Counter Defense")
+local defenseEnabled = false
+local defenseConnection = nil
+local defenseMode = "Fling"
+
+local function getAttacker()
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("Head") then return nil end
+    local owner = char.Head:FindFirstChild("PartOwner")
+    if not owner or not owner:IsA("StringValue") then return nil end
+    return Players:FindFirstChild(owner.Value)
+end
+
+local function counterAttack(attacker)
+    if not attacker or not attacker.Character then return end
+    local root = attacker.Character:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    pcall(function()
+        RS.GrabEvents.SetNetworkOwner:FireServer(root, root.CFrame)
+        RS.GrabEvents.DestroyGrabLine:FireServer(root)
+        
+        if defenseMode == "Fling" or defenseMode == "Kill" then
+            local speed = (defenseMode == "Kill") and 1e7 or 90000
+            local away = (root.Position - LocalPlayer.Character.HumanoidRootPart.Position).Unit
+            root.AssemblyLinearVelocity = Vector3.new(away.X, 1, away.Z) * speed
+        elseif defenseMode == "Send to Heaven" or defenseMode == "Kick" then
+            local height = (defenseMode == "Kick") and 1e7 or 200000
+            root.CFrame = CFrame.new(root.Position.X, height, root.Position.Z)
+            root.AssemblyLinearVelocity = Vector3.new(0, height, 0)
+        elseif defenseMode == "Hell" then
+            root.AssemblyLinearVelocity = Vector3.new(0, -1e7, 0)
+        elseif defenseMode == "China" then
+            root.CFrame = CFrame.new(591, 153, -101)
+        end
+    end)
+end
+
+DefR:AddToggle("RinneganDefense", {Text = "Counter Attacks (Phản Đòn)", Default = false, Callback = function(Value)
+    defenseEnabled = Value
+    if Value then
+        if defenseConnection then defenseConnection:Disconnect() end
+        defenseConnection = RunService.Heartbeat:Connect(function()
+            if not defenseEnabled then return end
+            local attacker = getAttacker()
+            if attacker then counterAttack(attacker) end
+        end)
+    else
+        if defenseConnection then defenseConnection:Disconnect() defenseConnection = nil end
+    end
+end})
+
+DefR:AddDropdown("RinneganMode", {
+    Text = "Attack Mode (Chế Độ Phản)",
+    Values = {"Fling", "Kill", "Send to Heaven", "Kick", "Hell", "China"},
+    Default = "Fling",
+    Callback = function(Value) defenseMode = Value end
+})
+
+local ServR = Tabs.Server:AddRightGroupbox("Server Actions")
+local serverCrashActive = false
+
+ServR:AddButton({Text = "Destroy Server (Lag Server)", Func = function()
+    serverCrashActive = not serverCrashActive
+    if serverCrashActive then
+        Library:Notify("Đang tiến hành Lag Server...", 3)
+        task.spawn(function()
+            while serverCrashActive do
+                pcall(function()
+                    for _, plr in ipairs(Players:GetPlayers()) do
+                        if plr ~= LocalPlayer and plr.Character then
+                            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                            if hrp then
+                                RS.GrabEvents.CreateGrabLine:FireServer(hrp, CFrame.new(0, 1e9, 0))
+                                RS.GrabEvents.DestroyGrabLine:FireServer(hrp)
+                            end
+                        end
+                    end
+                end)
+                task.wait(0.01)
+            end
+        end)
+    else
+        Library:Notify("Đã dừng Lag Server.", 3)
+    end
+end})
+
+Library:Notify("Script Loaded Successfully! Project 9rr Fixed.", 5)
